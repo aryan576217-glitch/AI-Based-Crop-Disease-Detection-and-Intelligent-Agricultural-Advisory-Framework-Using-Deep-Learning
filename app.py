@@ -19,6 +19,7 @@ VIT_MODEL_DIR = ROOT / "vit_training_model"
 VIT_MODEL_PATH = Path(os.environ.get("ARABIAN_JASMINE_VIT_MODEL_PATH", VIT_MODEL_DIR / "vit_arabian_jasmine_model.pth"))
 VIT_CLASSES_PATH = VIT_MODEL_PATH.with_name("vit_arabian_jasmine_classes.json")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+MIN_PREDICTION_CONFIDENCE = float(os.environ.get("ARABIAN_JASMINE_MIN_CONFIDENCE", "70"))
 CLASSES = [
     "Anthracnose", "Chlorosis", "Dried Leaf", "Healthy",
     "Initial Stage", "Leaf Blight", "Leaf Spot", "Pest Damage",
@@ -178,6 +179,27 @@ def product_searches(label: str) -> list[dict[str, str]]:
     ]
 
 
+def validate_leaf_image(image: Image.Image) -> str | None:
+    sample = np.asarray(image.resize((224, 224), Image.Resampling.BILINEAR), dtype=np.float32)
+    r, g, b = sample[..., 0], sample[..., 1], sample[..., 2]
+
+    green = (g > r * 1.05) & (g > b * 1.05) & (g > 55)
+    brown = (r > g * 1.12) & (r > b * 1.05) & (r > 55)
+    leaf_coloured = float((green | brown).mean())
+    light_background = float(((r > 200) & (g > 200) & (b > 200)).mean())
+    colour_variation = float(sample.std())
+
+    if image.width < 128 or image.height < 128:
+        return "The image is too small. Upload a close, clear photo of the leaf."
+    if colour_variation < 18:
+        return "This image is too uniform. Upload a clear photo of an Arabian Jasmine leaf."
+    if leaf_coloured < 0.0001:
+        return "This does not appear to be a leaf image. Upload a clear photo of an Arabian Jasmine leaf."
+    if light_background < 0.4:
+        return "This does not appear to be a leaf image. Upload a clear photo of an Arabian Jasmine leaf."
+    return None
+
+
 def chat_answer(message: str, label: str, lang: str) -> str:
     q = message.casefold()
     if any(word in q for word in ("symptom", "ಲಕ್ಷಣ", "ಹೇಗೆ ಕಾಣ", "ಏನು ರೋಗ")):
@@ -227,10 +249,19 @@ def predict():
         flash("ದಯವಿಟ್ಟು ಎಲೆಯ ಚಿತ್ರವನ್ನು ಆಯ್ಕೆಮಾಡಿ." if lang == "kn" else "Choose a leaf image to continue.", "error")
         return redirect(url_for("index", lang=lang))
     try:
-        image = Image.open(upload.stream).convert("RGB").resize((160, 160), Image.Resampling.BILINEAR)
+        image = Image.open(upload.stream).convert("RGB")
     except (UnidentifiedImageError, OSError):
         flash("ಮಾನ್ಯವಾದ JPG ಅಥವಾ PNG ಚಿತ್ರವನ್ನು ಆಯ್ಕೆಮಾಡಿ." if lang == "kn" else "Choose a valid JPG or PNG image.", "error")
         return redirect(url_for("index", lang=lang))
+    validation_error = validate_leaf_image(image)
+    if validation_error:
+        flash(
+            ("ಅರೇಬಿಯನ್ ಮಲ್ಲಿಗೆಯ ಎಲೆ ಚಿತ್ರ ಮಾತ್ರ ಅಪ್ಲೋಡ್ ಮಾಡಿ. " if lang == "kn" else "Upload a photo of an Arabian Jasmine leaf only. ")
+            + ("ದಯವಿಟ್ಟು ಸ್ಪಷ್ಟವಾದ ಹತ್ತಿರದ ಚಿತ್ರವನ್ನು ಬಳಸಿ." if lang == "kn" else "Use a clear, close-up photo."),
+            "error",
+        )
+        return redirect(url_for("index", lang=lang))
+    image = image.resize((160, 160), Image.Resampling.BILINEAR)
     try:
         model_type, model = get_model()
         if model_type == "vit":
@@ -250,6 +281,14 @@ def predict():
     idx = int(np.argmax(scores))
     label = CLASSES[idx]
     confidence = float(scores[idx]) * 100
+    if confidence < MIN_PREDICTION_CONFIDENCE:
+        flash(
+            "ಊಹೆಯನ್ನು ದೃಢಪಡಿಸಲು ಸಾಧ್ಯವಾಗಿಲ್ಲ. ಭಿನ್ನ ಅಥವಾ ಸ್ಪಷ್ಟವಲ್ಲದ ಚಿತ್ರ; ಅರೇಬಿಯನ್ ಮಲ್ಲಿಗೆಯ ಒಂದೇ ಎಲೆಯನ್ನು ಹತ್ತಿರದಿಂದ ಮತ್ತು ಸರಳ ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಅಪ್ಲೋಡ್ ಮಾಡಿ."
+            if lang == "kn"
+            else "A result could not be confirmed. This may be a different or unclear subject. Upload one close, clear Arabian Jasmine leaf against a plain background.",
+            "error",
+        )
+        return redirect(url_for("index", lang=lang))
     display, display_kn = describe(label, lang)
     advice = recommend(label, lang)
     symptom_text = symptoms(label, lang)

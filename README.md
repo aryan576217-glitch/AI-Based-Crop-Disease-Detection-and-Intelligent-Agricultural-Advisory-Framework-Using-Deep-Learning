@@ -35,14 +35,21 @@ After training, run `python app.py` and open `http://127.0.0.1:5000`. Set `ARABI
 
 TensorFlow may require a compatible platform build.
 
-## Install on a phone
+## Deploy on Render
 
-The app is installable as a PWA on iPhone and Android when served from an HTTPS URL. `http://127.0.0.1:5000` is only reachable on the computer running Flask and cannot be used from a phone.
+The root `render.yaml` defines a Git-connected Render web service. Push the repository to GitHub, sign in to Render, choose **New → Blueprint**, and select this repository. Render installs `requirements.txt`, runs the Flask app with Gunicorn, and generates a `SECRET_KEY`. The trained ViT checkpoint is included in the repository.
+
+The Blueprint uses Render's free plan. Free web services can sleep when idle, have limited memory, and use an ephemeral filesystem; detection history may be lost after a restart. If the service exceeds its memory limit while loading or running the model, upgrade its compute plan in Render. For persistent history, configure a persistent disk or external database before relying on it.
+
+## Install on a phone or computer
+
+The app is an installable Progressive Web App (PWA). Serve it from an HTTPS URL; browsers allow `http://localhost` for testing on the same computer, but a phone cannot reach that computer-only address.
 
 - iPhone: open the HTTPS URL in Safari, tap Share, then Add to Home Screen.
 - Android: open the HTTPS URL in Chrome, tap the menu, then Install app or Add to Home screen.
+- Windows/macOS/Linux: open the HTTPS URL in Chrome or Edge and use the install icon in the address bar or choose Install app from the browser menu.
 
-The app must be deployed to an HTTPS host before these installation steps will work. Set a strong `SECRET_KEY` for any public deployment.
+The app must be deployed to an HTTPS host before phone installation is available. The service worker caches the app's static interface and provides an offline page, but image screening, chat, and detection history require the Flask server and a trained model to be reachable. For a public deployment, set a strong `SECRET_KEY`.
 
 ## Model and data notes
 
@@ -50,6 +57,7 @@ The app must be deployed to an HTTPS host before these installation steps will w
 - Classes: Anthracnose, Chlorosis, Dried Leaf, Healthy, Initial Stage, Leaf Blight, Leaf Spot, and Pest Damage. “Initial Stage” is the dataset's broad label, not a diagnosis of a specific disease.
 - Input: RGB image resized to 160×160. The model and app use pixel values in the 0–255 range.
 - The dataset was collected in Bangladesh and contains processed leaf images with white backgrounds; use a clear leaf photo against a plain light background for a closer match. Accuracy on these images does not guarantee performance on other cultivars, locations, cameras, or field conditions; confirm results with a local horticulture expert.
+- The eight-class model classifies Arabian Jasmine leaf conditions; it is not trained to identify plant species and may match a non-Jasmine leaf. Upload Jasmine leaves only. Reliable rejection of other species requires labeled non-Jasmine examples and a separate species-validation model.
 - Images are processed in memory and not saved. SQLite stores the original filename, predicted class, confidence, and timestamp in `history.sqlite3`.
 - The result screen has an English/Kannada switch that preserves the latest prediction. The farmer help chat is a small rule-guided Q&A flow, not a generative AI service.
 - Marketplace links are generic Arabian Jasmine condition searches (Amazon India, Flipkart, AgriBegri), not endorsements or treatment recommendations. Check the current product label and consult a local horticulture expert before use. Do not infer pesticide dose from the model.
