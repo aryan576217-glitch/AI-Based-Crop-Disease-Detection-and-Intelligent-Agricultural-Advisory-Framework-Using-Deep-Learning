@@ -37,7 +37,7 @@ TensorFlow may require a compatible platform build.
 
 ## Deploy on Render
 
-The root `render.yaml` defines a Git-connected Render web service. Push the repository to GitHub, sign in to Render, choose **New → Blueprint**, and select this repository. Render installs `requirements.txt`, runs the Flask app with Gunicorn, and generates a `SECRET_KEY`. The trained ViT checkpoint is included in the repository.
+The root `render.yaml` defines a Git-connected Render web service. Push the repository to GitHub, sign in to Render, choose **New → Blueprint**, and select this repository. Render installs `requirements-render.txt` (including CPU-only PyTorch wheels), runs the Flask app with Gunicorn, and generates a `SECRET_KEY`. The trained ViT checkpoint is included in the repository.
 
 The Blueprint uses Render's free plan. Free web services can sleep when idle, have limited memory, and use an ephemeral filesystem; detection history may be lost after a restart. If the service exceeds its memory limit while loading or running the model, upgrade its compute plan in Render. For persistent history, configure a persistent disk or external database before relying on it.
 

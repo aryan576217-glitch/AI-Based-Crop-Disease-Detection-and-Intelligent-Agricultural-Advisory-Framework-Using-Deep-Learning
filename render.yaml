@@ -3,7 +3,7 @@ services:
     name: crop-disease-advisory
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements-render.txt
     startCommand: "gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 120"
     healthCheckPath: /
     envVars:
